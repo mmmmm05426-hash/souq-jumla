@@ -29,10 +29,17 @@
 
     <div id="tab-stores" class="tab-content hidden bg-white p-6 rounded-2xl shadow">
         <h2 class="text-xl font-bold mb-4">🏪 إضافة وتعديل المتاجر</h2>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
             <input type="text" id="store-name" placeholder="اسم المتجر" class="p-3 border rounded-lg">
-            <input type="text" id="store-img" placeholder="رابط صورة المتجر (URL)" class="p-3 border rounded-lg">
+            <input type="text" id="store-img" placeholder="رابط صورة المتجر (URL) أو ارفع ملفاً" class="p-3 border rounded-lg">
             <button onclick="addStore()" class="bg-green-600 text-white font-bold rounded-lg p-3">إضافة المتجر</button>
+        </div>
+        <div class="mb-6 flex flex-wrap items-center gap-3">
+            <label class="bg-gray-100 hover:bg-gray-200 border px-4 py-2 rounded-lg text-sm font-bold cursor-pointer">
+                📷 اختيار صورة للمتجر من الجهاز
+                <input type="file" id="store-file" accept="image/*" class="hidden" onchange="handleImageUpload('store-file', 'store-img', 'store-preview')">
+            </label>
+            <img id="store-preview" class="h-14 w-20 object-cover rounded-lg border hidden" alt="معاينة المتجر">
         </div>
         <div id="admin-stores-list" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
     </div>
@@ -43,7 +50,14 @@
             <select id="prod-store" class="p-3 border rounded-lg"></select>
             <input type="text" id="prod-name" placeholder="اسم المنتج" class="p-3 border rounded-lg">
             <input type="number" id="prod-price" placeholder="السعر (للحبة/الكيس)" class="p-3 border rounded-lg">
-            <input type="text" id="prod-img" placeholder="رابط صورة المنتج (URL)" class="p-3 border rounded-lg">
+            <input type="text" id="prod-img" placeholder="رابط صورة المنتج (URL) أو ارفع ملفاً" class="p-3 border rounded-lg">
+            <div class="md:col-span-2 flex flex-wrap items-center gap-3">
+                <label class="bg-gray-100 hover:bg-gray-200 border px-4 py-2 rounded-lg text-sm font-bold cursor-pointer">
+                    📷 اختيار صورة للمنتج من الجهاز
+                    <input type="file" id="prod-file" accept="image/*" class="hidden" onchange="handleImageUpload('prod-file', 'prod-img', 'prod-preview')">
+                </label>
+                <img id="prod-preview" class="h-14 w-20 object-cover rounded-lg border hidden" alt="معاينة المنتج">
+            </div>
             <select id="prod-unit" onchange="toggleCartonInput()" class="p-3 border rounded-lg">
                 <option value="piece">يباع بالحبة (طبيعي)</option>
                 <option value="carton">يباع بالكرتون فقط (تقريب تلقائي)</option>
@@ -78,7 +92,49 @@
         }
 
         function writeStorage(key, value) {
-            localStorage.setItem(key, JSON.stringify(value));
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+                return true;
+            } catch {
+                alert('تعذر حفظ الصورة لأن مساحة التخزين في المتصفح ممتلئة. جرّب صورة أصغر أو رابط URL.');
+                return false;
+            }
+        }
+
+        function compressImageFile(file, maxWidth = 700, quality = 0.72) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const scale = Math.min(1, maxWidth / img.width);
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.round(img.width * scale);
+                        canvas.height = Math.round(img.height * scale);
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = reader.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleImageUpload(fileInputId, targetInputId, previewId) {
+            const file = document.getElementById(fileInputId).files[0];
+            if (!file) return;
+            try {
+                const dataUrl = await compressImageFile(file);
+                document.getElementById(targetInputId).value = dataUrl;
+                const preview = document.getElementById(previewId);
+                preview.src = dataUrl;
+                preview.classList.remove('hidden');
+            } catch {
+                alert('تعذر قراءة الصورة المختارة.');
+            }
         }
 
         function showTab(tab) {
@@ -102,7 +158,10 @@
 
             list.innerHTML = stores.map(s => `
                 <div class="border p-3 rounded-xl flex justify-between items-center gap-2">
-                    <span class="font-bold">${s.name}</span>
+                    <div class="flex items-center gap-2">
+                        ${s.image ? `<img src="${s.image}" class="w-12 h-12 object-cover rounded-lg border">` : ''}
+                        <span class="font-bold">${s.name}</span>
+                    </div>
                     <div class="flex gap-2">
                         <button onclick="editStore('${s.id}')" class="text-blue-600 text-sm font-bold">تعديل</button>
                         <button onclick="deleteStore('${s.id}')" class="text-red-600 text-sm font-bold">حذف</button>
@@ -117,9 +176,11 @@
             if (!name) return alert('اكتب اسم المتجر.');
             const stores = readStorage(STORAGE_KEYS.stores, []);
             stores.push({ id: 's_' + Date.now(), name, image });
-            writeStorage(STORAGE_KEYS.stores, stores);
+            if (!writeStorage(STORAGE_KEYS.stores, stores)) return;
             document.getElementById('store-name').value = '';
             document.getElementById('store-img').value = '';
+            document.getElementById('store-file').value = '';
+            document.getElementById('store-preview').classList.add('hidden');
             renderStores();
         }
 
@@ -129,9 +190,9 @@
             if (!target) return;
             const nextName = prompt('اسم المتجر الجديد:', target.name);
             if (nextName === null) return;
-            const nextImg = prompt('رابط الصورة الجديد:', target.image || '');
+            const nextImg = prompt('رابط الصورة الجديد (أو اتركه كما هو):', target.image && !target.image.startsWith('data:') ? target.image : '');
             target.name = nextName.trim() || target.name;
-            if (nextImg !== null) target.image = nextImg.trim();
+            if (nextImg && nextImg.trim()) target.image = nextImg.trim();
             writeStorage(STORAGE_KEYS.stores, stores);
             renderStores();
         }
@@ -155,10 +216,13 @@
             if (!storeId || !name || !price) return alert('اختر المتجر واكتب الاسم والسعر.');
             const products = readStorage(STORAGE_KEYS.products, []);
             products.unshift({ id: 'p_' + Date.now(), storeId, name, price, image, unitType, cartonSize, note });
-            writeStorage(STORAGE_KEYS.products, products);
+            if (!writeStorage(STORAGE_KEYS.products, products)) return;
 
             document.getElementById('prod-name').value = '';
             document.getElementById('prod-price').value = '';
+            document.getElementById('prod-img').value = '';
+            document.getElementById('prod-file').value = '';
+            document.getElementById('prod-preview').classList.add('hidden');
             document.getElementById('prod-note').value = '';
             renderProducts();
             alert('تمت إضافة المنتج.');
@@ -172,9 +236,12 @@
 
             list.innerHTML = products.map(p => `
                 <div class="border p-3 rounded-xl flex justify-between items-center gap-2">
-                    <div>
-                        <p class="font-bold">${p.name}</p>
-                        <p class="text-xs text-gray-500">${storeMap[p.storeId] || ''} — ${p.price} دج</p>
+                    <div class="flex items-center gap-2">
+                        ${p.image ? `<img src="${p.image}" class="w-12 h-12 object-cover rounded-lg border">` : ''}
+                        <div>
+                            <p class="font-bold">${p.name}</p>
+                            <p class="text-xs text-gray-500">${storeMap[p.storeId] || ''} — ${p.price} دج</p>
+                        </div>
                     </div>
                     <button onclick="deleteProduct('${p.id}')" class="text-red-600 text-sm font-bold">حذف</button>
                 </div>
