@@ -73,7 +73,13 @@
                 </div>
                 <input type="text" id="cust-name" placeholder="الاسم الكامل / اسم المحل" class="w-full p-2.5 border rounded-lg">
                 <input type="tel" id="cust-phone" placeholder="رقم الهاتف" class="w-full p-2.5 border rounded-lg">
-                <input type="text" id="cust-location" placeholder="الموقع / العنوان بالتفصيل" class="w-full p-2.5 border rounded-lg">
+                <div class="flex gap-2">
+                    <input type="text" id="cust-location" placeholder="الموقع / العنوان بالتفصيل" class="flex-1 p-2.5 border rounded-lg">
+                    <button type="button" id="loc-btn" onclick="detectLocation()" class="bg-blue-100 hover:bg-blue-200 text-blue-900 font-bold px-3 py-2.5 rounded-lg text-sm whitespace-nowrap border border-blue-300">
+                        📍 تحديد موقعي
+                    </button>
+                </div>
+                <p id="loc-status" class="text-xs text-gray-500 hidden"></p>
                 <button onclick="submitOrder()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl text-lg shadow">تأكيد وإرسال الطلبية</button>
             </div>
         </div>
@@ -251,6 +257,56 @@
 
         function closeCart() {
             document.getElementById('cart-modal').classList.add('hidden');
+        }
+
+        async function detectLocation() {
+            const input = document.getElementById('cust-location');
+            const btn = document.getElementById('loc-btn');
+            const status = document.getElementById('loc-status');
+
+            if (!navigator.geolocation) {
+                alert('المتصفح لا يدعم تحديد الموقع الجغرافي.');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = '⏳ جاري التحديد...';
+            status.classList.remove('hidden');
+            status.innerText = 'يرجى السماح بالوصول إلى الموقع من المتصفح...';
+
+            navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                    const lat = pos.coords.latitude.toFixed(6);
+                    const lng = pos.coords.longitude.toFixed(6);
+                    const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+
+                    try {
+                        const res = await fetch(
+                            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=ar`,
+                            { headers: { 'Accept': 'application/json' } }
+                        );
+                        const data = await res.json();
+                        input.value = data.display_name ? `${data.display_name} (${mapsUrl})` : mapsUrl;
+                        status.innerText = 'تم تحديد موقعك الحالي بنجاح.';
+                    } catch {
+                        input.value = mapsUrl;
+                        status.innerText = 'تمت إضافة رابط إحداثيات موقعك.';
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerText = '📍 تحديد موقعي';
+                    }
+                },
+                (err) => {
+                    btn.disabled = false;
+                    btn.innerText = '📍 تحديد موقعي';
+                    if (err.code === err.PERMISSION_DENIED) {
+                        status.innerText = 'تم رفض إذن الموقع. يمكنك كتابة العنوان يدوياً.';
+                    } else {
+                        status.innerText = 'تعذر تحديد الموقع حالياً، جرّب مجدداً أو اكتب العنوان.';
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+            );
         }
 
         function submitOrder() {
