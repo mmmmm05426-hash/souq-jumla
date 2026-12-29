@@ -15,13 +15,10 @@
     <header class="bg-blue-700 text-white shadow-md sticky top-0 z-50">
         <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
             <h1 class="text-xl md:text-2xl font-extrabold cursor-pointer" onclick="showHome()">🛒 سوق الجملة 24/7</h1>
-            <div class="flex items-center gap-2">
-                <a href="admin.html" class="bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold px-3 py-2 rounded-lg">لوحة التحكم</a>
-                <button onclick="openCart()" class="relative bg-yellow-400 text-blue-900 font-bold px-4 py-2 rounded-lg shadow hover:bg-yellow-300 transition flex items-center gap-2">
-                    <span>السلة</span>
-                    <span id="cart-count" class="bg-red-600 text-white text-xs rounded-full px-2 py-0.5">0</span>
-                </button>
-            </div>
+            <button onclick="openCart()" class="relative bg-yellow-400 text-blue-900 font-bold px-4 py-2 rounded-lg shadow hover:bg-yellow-300 transition flex items-center gap-2">
+                <span>السلة</span>
+                <span id="cart-count" class="bg-red-600 text-white text-xs rounded-full px-2 py-0.5">0</span>
+            </button>
         </div>
     </header>
 
@@ -53,7 +50,7 @@
                         <label class="block text-sm font-semibold mb-1 text-gray-700">إرفاق صورة (اختياري):</label>
                         <input type="file" id="missing-image" accept="image/*" class="w-full text-sm text-gray-500">
                     </div>
-                    <button onclick="submitMissingRequest()" class="bg-orange-600 hover:bg-orange-700 text-white font-bold px-6 py-2.5 rounded-lg w-full md:w-auto">إرسال الطلب</button>
+                    <button onclick="submitMissingRequest()" class="bg-orange-600 hover:bg-orange-700 text-white font-bold px-6 py-2.5 rounded-lg w-full md:w-auto">إرسال الطلب عبر واتساب</button>
                 </div>
             </div>
         </section>
@@ -80,17 +77,19 @@
                     </button>
                 </div>
                 <p id="loc-status" class="text-xs text-gray-500 hidden"></p>
-                <button onclick="submitOrder()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl text-lg shadow">تأكيد وإرسال الطلبية</button>
+                <button onclick="submitOrder()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-xl text-lg shadow">تأكيد وإرسال الطلبية عبر واتساب</button>
             </div>
         </div>
     </div>
 
     <script>
+        const WHATSAPP_PHONE = '213555866009';
+        const SHARED_CATALOG_URL = 'https://api.jsonbin.io/v3/b/6b33c61527a63f3294e0b80e/latest';
+
         const STORAGE_KEYS = {
             stores: 'souq_stores_v1',
             products: 'souq_products_v1',
             orders: 'souq_orders_v1',
-            received: 'souq_received_orders_v1',
             missing: 'souq_missing_v1'
         };
 
@@ -104,7 +103,9 @@
         }
 
         function writeStorage(key, value) {
-            localStorage.setItem(key, JSON.stringify(value));
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+            } catch {}
         }
 
         let currentStoreId = null;
@@ -124,11 +125,29 @@
             }
         }
 
+        async function loadSharedCatalog() {
+            if (!SHARED_CATALOG_URL) return;
+            try {
+                const res = await fetch(SHARED_CATALOG_URL, { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                const payload = data.record || data;
+                if (Array.isArray(payload.stores) && payload.stores.length) {
+                    writeStorage(STORAGE_KEYS.stores, payload.stores);
+                }
+                if (Array.isArray(payload.products)) {
+                    writeStorage(STORAGE_KEYS.products, payload.products);
+                }
+                renderStores();
+                if (currentStoreId) renderProducts();
+            } catch {}
+        }
+
         function renderStores() {
             const stores = readStorage(STORAGE_KEYS.stores, []);
             const grid = document.getElementById('stores-grid');
             if (!stores.length) {
-                grid.innerHTML = '<p class="col-span-full text-center text-gray-500">لا توجد متاجر مضافة بعد. أضفها من لوحة التحكم.</p>';
+                grid.innerHTML = '<p class="col-span-full text-center text-gray-500">لا توجد متاجر متاحة حالياً.</p>';
                 return;
             }
             grid.innerHTML = stores.map(s => `
@@ -221,13 +240,7 @@
                 existing.qty += qty;
                 if (!existing.image && prod.image) existing.image = prod.image;
             } else {
-                cart.push({
-                    id: prod.id,
-                    name: prod.name,
-                    price: parseFloat(prod.price) || 0,
-                    qty,
-                    image: prod.image || ''
-                });
+                cart.push({ id: prod.id, name: prod.name, price: parseFloat(prod.price) || 0, qty, image: prod.image || '' });
             }
             updateCartCount();
             alert(`تمت إضافة (${qty}) من "${prod.name}" إلى السلة.`);
@@ -315,11 +328,9 @@
                 (err) => {
                     btn.disabled = false;
                     btn.innerText = '📍 تحديد موقعي';
-                    if (err.code === err.PERMISSION_DENIED) {
-                        status.innerText = 'تم رفض إذن الموقع. يمكنك كتابة العنوان يدوياً.';
-                    } else {
-                        status.innerText = 'تعذر تحديد الموقع حالياً، جرّب مجدداً أو اكتب العنوان.';
-                    }
+                    status.innerText = err.code === err.PERMISSION_DENIED
+                        ? 'تم رفض إذن الموقع. يمكنك كتابة العنوان يدوياً.'
+                        : 'تعذر تحديد الموقع حالياً، جرّب مجدداً أو اكتب العنوان.';
                 },
                 { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
             );
@@ -331,6 +342,11 @@
             return match ? match[0] : '';
         }
 
+        function openWhatsApp(text) {
+            const url = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
         function submitOrder() {
             if (!cart.length) return alert('السلة فارغة.');
             const name = document.getElementById('cust-name').value.trim();
@@ -338,29 +354,34 @@
             const location = document.getElementById('cust-location').value.trim();
             if (!name || !phone || !location) return alert('يرجى ملء الاسم، رقم الهاتف، والموقع.');
 
-            const products = readStorage(STORAGE_KEYS.products, []);
-            const productMap = Object.fromEntries(products.map(p => [p.id, p]));
-            const enrichedItems = cart.map(item => ({
-                ...item,
-                image: item.image || (productMap[item.id] ? productMap[item.id].image || '' : '')
-            }));
-
             const locationUrl = extractMapsUrl(location, detectedLocationUrl);
+            const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+
+            const lines = [
+                '🛒 *طلبية جديدة - سوق الجملة 24/7*',
+                `👤 الاسم/المحل: ${name}`,
+                `📞 الهاتف: ${phone}`,
+                `📍 العنوان: ${location}`,
+                ...(locationUrl ? [`🗺️ GPS: ${locationUrl}`] : []),
+                '📦 *المنتجات:*',
+                ...cart.map(i => `• ${i.name} — الكمية: ${i.qty} × ${i.price} = ${i.qty * i.price} دج`),
+                `💰 *الإجمالي: ${total} دج*`
+            ];
+
             const orders = readStorage(STORAGE_KEYS.orders, []);
-            const total = enrichedItems.reduce((sum, item) => sum + item.price * item.qty, 0);
             orders.unshift({
                 id: 'ord_' + Date.now(),
                 customerName: name,
                 phone,
                 location,
                 locationUrl,
-                items: enrichedItems,
+                items: cart,
                 total,
                 createdAt: new Date().toLocaleString('ar-DZ')
             });
             writeStorage(STORAGE_KEYS.orders, orders);
 
-            alert('تم إرسال الطلبية بنجاح.');
+            openWhatsApp(lines.join('\n'));
             cart = [];
             detectedLocationUrl = '';
             document.getElementById('cust-location').value = '';
@@ -369,40 +390,26 @@
             closeCart();
         }
 
-        async function submitMissingRequest() {
+        function submitMissingRequest() {
             const name = document.getElementById('missing-name').value.trim();
             const phone = document.getElementById('missing-phone').value.trim();
-            const fileInput = document.getElementById('missing-image');
             if (!name || !phone) return alert('يرجى كتابة اسم المنتج ورقم هاتفك.');
 
-            let imageBase64 = '';
-            if (fileInput.files.length > 0) {
-                const file = fileInput.files[0];
-                imageBase64 = await new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
-                    reader.readAsDataURL(file);
-                });
-            }
+            const text = [
+                '❓ *طلب توفير منتج غير موجود - سوق الجملة 24/7*',
+                `📦 المنتج: ${name}`,
+                `📞 الهاتف: ${phone}`
+            ].join('\n');
 
-            const missing = readStorage(STORAGE_KEYS.missing, []);
-            missing.unshift({
-                id: 'mis_' + Date.now(),
-                productName: name,
-                phone,
-                image: imageBase64,
-                createdAt: new Date().toLocaleString('ar-DZ')
-            });
-            writeStorage(STORAGE_KEYS.missing, missing);
-
-            alert('تم حفظ طلب المنتج غير الموجود محلياً.');
+            openWhatsApp(text);
             document.getElementById('missing-name').value = '';
             document.getElementById('missing-phone').value = '';
-            fileInput.value = '';
+            document.getElementById('missing-image').value = '';
         }
 
         seedDemoStoresIfEmpty();
         renderStores();
+        loadSharedCatalog();
     </script>
 </body>
 </html>
