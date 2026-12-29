@@ -97,4 +97,222 @@
         }
 
         function writeStorage(key, value) {
-            localStorage.setItem(key, JSON
+            localStorage.setItem(key, JSON.stringify(value));
+        }
+
+        let currentStoreId = null;
+        let cart = [];
+
+        function seedDemoStoresIfEmpty() {
+            const existing = readStorage(STORAGE_KEYS.stores, null);
+            if (existing === null) {
+                const demoStores = [
+                    { id: 's1', name: 'غيار السيارات', image: 'https://via.placeholder.com/300x200?text=Auto+Parts' },
+                    { id: 's2', name: 'خردوات وعقاقير', image: 'https://via.placeholder.com/300x200?text=Hardware' },
+                    { id: 's3', name: 'حلويات', image: 'https://via.placeholder.com/300x200?text=Sweets' },
+                    { id: 's4', name: 'كوسميتيك', image: 'https://via.placeholder.com/300x200?text=Cosmetics' }
+                ];
+                writeStorage(STORAGE_KEYS.stores, demoStores);
+            }
+        }
+
+        function renderStores() {
+            const stores = readStorage(STORAGE_KEYS.stores, []);
+            const grid = document.getElementById('stores-grid');
+            if (!stores.length) {
+                grid.innerHTML = '<p class="col-span-full text-center text-gray-500">لا توجد متاجر مضافة بعد. أضفها من لوحة التحكم.</p>';
+                return;
+            }
+            grid.innerHTML = stores.map(s => `
+                <div onclick="openStore('${s.id}', '${s.name.replace(/'/g, "\\'")}')" class="bg-white rounded-2xl shadow hover:shadow-lg transition cursor-pointer overflow-hidden border border-gray-100">
+                    <img src="${s.image || 'https://via.placeholder.com/300x200?text=Store'}" alt="${s.name}" class="w-full h-36 object-cover">
+                    <div class="p-3 text-center">
+                        <h3 class="font-bold text-lg text-gray-800">${s.name}</h3>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function openStore(id, name) {
+            currentStoreId = id;
+            document.getElementById('current-store-name').innerText = name;
+            document.getElementById('home-section').classList.add('hidden');
+            document.getElementById('store-section').classList.remove('hidden');
+            document.getElementById('product-search').value = '';
+            renderProducts();
+        }
+
+        function showHome() {
+            currentStoreId = null;
+            document.getElementById('store-section').classList.add('hidden');
+            document.getElementById('home-section').classList.remove('hidden');
+            renderStores();
+        }
+
+        function renderProducts() {
+            const products = readStorage(STORAGE_KEYS.products, []);
+            const query = document.getElementById('product-search').value.trim().toLowerCase();
+            const filtered = products.filter(p => p.storeId === currentStoreId && p.name.toLowerCase().includes(query));
+            const grid = document.getElementById('products-grid');
+
+            if (!filtered.length) {
+                grid.innerHTML = '<p class="col-span-full text-center text-gray-500 py-6">لا توجد منتجات مطابقة لبحثك.</p>';
+                return;
+            }
+
+            grid.innerHTML = filtered.map(p => {
+                const step = p.unitType === 'carton' ? (parseInt(p.cartonSize, 10) || 1) : 1;
+                return `
+                <div class="bg-white rounded-2xl shadow-md overflow-hidden flex flex-col justify-between border border-gray-100">
+                    <div>
+                        <img src="${p.image || 'https://via.placeholder.com/300x200?text=Product'}" class="w-full h-44 object-cover">
+                        <div class="p-4">
+                            <h3 class="font-bold text-lg mb-1">${p.name}</h3>
+                            <p class="text-green-700 font-extrabold text-lg mb-2">${p.price} دج <span class="text-xs text-gray-500 font-normal">/ للحبة أو الكيس</span></p>
+                            ${p.note ? `<div class="bg-yellow-50 border border-yellow-200 text-yellow-900 text-xs p-2 rounded-lg mb-3 font-semibold">📌 ملاحظة: ${p.note}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="p-4 pt-0">
+                        <div class="flex items-center justify-between bg-gray-100 rounded-xl p-1 mb-3">
+                            <button onclick="changeQty('${p.id}', -${step}, ${step})" class="bg-white w-10 h-10 rounded-lg font-bold text-xl shadow">-</button>
+                            <input type="number" id="qty-${p.id}" value="${step}" min="${step}" onchange="enforceStep('${p.id}', ${step})" class="w-20 text-center bg-transparent font-bold text-lg focus:outline-none">
+                            <button onclick="changeQty('${p.id}', ${step}, ${step})" class="bg-white w-10 h-10 rounded-lg font-bold text-xl shadow">+</button>
+                        </div>
+                        <button onclick="addToCart('${p.id}')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl transition">إضافة إلى السلة</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function enforceStep(id, step) {
+            const input = document.getElementById(`qty-${id}`);
+            let val = parseInt(input.value, 10) || step;
+            if (step > 1) {
+                val = val < step ? step : Math.floor(val / step) * step;
+            } else if (val < 1) {
+                val = 1;
+            }
+            input.value = val;
+        }
+
+        function changeQty(id, delta, step) {
+            const input = document.getElementById(`qty-${id}`);
+            let val = (parseInt(input.value, 10) || step) + delta;
+            if (val < step) val = step;
+            input.value = val;
+            enforceStep(id, step);
+        }
+
+        function addToCart(id) {
+            const products = readStorage(STORAGE_KEYS.products, []);
+            const prod = products.find(p => p.id === id);
+            if (!prod) return;
+            const qty = parseInt(document.getElementById(`qty-${id}`).value, 10) || 1;
+            const existing = cart.find(item => item.id === id);
+            if (existing) existing.qty += qty;
+            else cart.push({ id: prod.id, name: prod.name, price: parseFloat(prod.price) || 0, qty });
+            updateCartCount();
+            alert(`تمت إضافة (${qty}) من "${prod.name}" إلى السلة.`);
+        }
+
+        function updateCartCount() {
+            document.getElementById('cart-count').innerText = cart.length;
+        }
+
+        function openCart() {
+            const container = document.getElementById('cart-items');
+            if (!cart.length) {
+                container.innerHTML = '<p class="text-center text-gray-500 py-8">السلة فارغة حالياً.</p>';
+                document.getElementById('cart-total').innerText = '0 دج';
+            } else {
+                let total = 0;
+                container.innerHTML = cart.map((item, idx) => {
+                    const sub = item.price * item.qty;
+                    total += sub;
+                    return `
+                    <div class="flex justify-between items-center bg-gray-50 p-3 rounded-xl border">
+                        <div>
+                            <p class="font-bold">${item.name}</p>
+                            <p class="text-sm text-gray-600">${item.qty} × ${item.price} دج = <b>${sub} دج</b></p>
+                        </div>
+                        <button onclick="removeFromCart(${idx})" class="text-red-500 font-bold px-2">حذف</button>
+                    </div>`;
+                }).join('');
+                document.getElementById('cart-total').innerText = `${total} دج`;
+            }
+            document.getElementById('cart-modal').classList.remove('hidden');
+        }
+
+        function removeFromCart(idx) {
+            cart.splice(idx, 1);
+            updateCartCount();
+            openCart();
+        }
+
+        function closeCart() {
+            document.getElementById('cart-modal').classList.add('hidden');
+        }
+
+        function submitOrder() {
+            if (!cart.length) return alert('السلة فارغة.');
+            const name = document.getElementById('cust-name').value.trim();
+            const phone = document.getElementById('cust-phone').value.trim();
+            const location = document.getElementById('cust-location').value.trim();
+            if (!name || !phone || !location) return alert('يرجى ملء الاسم، رقم الهاتف، والموقع.');
+
+            const orders = readStorage(STORAGE_KEYS.orders, []);
+            const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+            orders.unshift({
+                id: 'ord_' + Date.now(),
+                customerName: name,
+                phone,
+                location,
+                items: cart,
+                total,
+                createdAt: new Date().toLocaleString('ar-DZ')
+            });
+            writeStorage(STORAGE_KEYS.orders, orders);
+
+            alert('تم حفظ الطلبية محلياً في هذا المتصفح.');
+            cart = [];
+            updateCartCount();
+            closeCart();
+        }
+
+        async function submitMissingRequest() {
+            const name = document.getElementById('missing-name').value.trim();
+            const phone = document.getElementById('missing-phone').value.trim();
+            const fileInput = document.getElementById('missing-image');
+            if (!name || !phone) return alert('يرجى كتابة اسم المنتج ورقم هاتفك.');
+
+            let imageBase64 = '';
+            if (fileInput.files.length > 0) {
+                const file = fileInput.files[0];
+                imageBase64 = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            const missing = readStorage(STORAGE_KEYS.missing, []);
+            missing.unshift({
+                id: 'mis_' + Date.now(),
+                productName: name,
+                phone,
+                image: imageBase64,
+                createdAt: new Date().toLocaleString('ar-DZ')
+            });
+            writeStorage(STORAGE_KEYS.missing, missing);
+
+            alert('تم حفظ طلب المنتج غير الموجود محلياً.');
+            document.getElementById('missing-name').value = '';
+            document.getElementById('missing-phone').value = '';
+            fileInput.value = '';
+        }
+
+        seedDemoStoresIfEmpty();
+        renderStores();
+    </script>
+</body>
+</html>
