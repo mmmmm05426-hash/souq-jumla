@@ -135,6 +135,9 @@
                 products: readStorage(STORAGE_KEYS.products, [])
             };
 
+            const bodyStr = JSON.stringify(payload);
+            const sizeKB = Math.round(new Blob([bodyStr]).size / 1024);
+
             try {
                 const res = await fetch(`https://api.jsonbin.io/v3/b/${binId}`, {
                     method: 'PUT',
@@ -142,16 +145,23 @@
                         'Content-Type': 'application/json',
                         'X-Master-Key': apiKey
                     },
-                    body: JSON.stringify(payload)
+                    body: bodyStr
                 });
-                if (!res.ok) throw new Error('HTTP ' + res.status);
-                alert('تم نشر المتاجر والمنتجات بنجاح لجميع التجار.');
-            } catch {
-                alert('تعذر النشر. تحقق من Bin ID و X-Master-Key وحجم الصور.');
+
+                let data = {};
+                try { data = await res.json(); } catch {}
+
+                if (!res.ok) {
+                    alert(`فشل النشر (${res.status}) - الحجم: ${sizeKB} KB\n${data.message || ''}`);
+                    return;
+                }
+                alert(`تم نشر الكتالوج بنجاح لجميع التجار (${sizeKB} KB).`);
+            } catch (e) {
+                alert(`خطأ في الشبكة أو CORS - الحجم: ${sizeKB} KB\n${e.message || ''}`);
             }
         }
 
-        function compressImageFile(file, maxWidth = 700, quality = 0.72) {
+        function compressImageFile(file, maxWidth = 480, quality = 0.6) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
                 reader.onload = () => {
