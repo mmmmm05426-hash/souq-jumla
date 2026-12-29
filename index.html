@@ -12,47 +12,40 @@
 </head>
 <body class="text-gray-800">
 
-    <!-- الشريط العلوي -->
     <header class="bg-blue-700 text-white shadow-md sticky top-0 z-50">
         <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
             <h1 class="text-xl md:text-2xl font-extrabold cursor-pointer" onclick="showHome()">🛒 سوق الجملة 24/7</h1>
-            <button onclick="openCart()" class="relative bg-yellow-400 text-blue-900 font-bold px-4 py-2 rounded-lg shadow hover:bg-yellow-300 transition flex items-center gap-2">
-                <span>السلة</span>
-                <span id="cart-count" class="bg-red-600 text-white text-xs rounded-full px-2 py-0.5">0</span>
-            </button>
+            <div class="flex items-center gap-2">
+                <a href="admin.html" class="bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold px-3 py-2 rounded-lg">لوحة التحكم</a>
+                <button onclick="openCart()" class="relative bg-yellow-400 text-blue-900 font-bold px-4 py-2 rounded-lg shadow hover:bg-yellow-300 transition flex items-center gap-2">
+                    <span>السلة</span>
+                    <span id="cart-count" class="bg-red-600 text-white text-xs rounded-full px-2 py-0.5">0</span>
+                </button>
+            </div>
         </div>
     </header>
 
-    <!-- المحتوى الرئيسي -->
     <main class="max-w-6xl mx-auto px-4 py-6">
-        
-        <!-- 1. الصفحة الرئيسية: قائمة المتاجر -->
         <section id="home-section">
             <h2 class="text-2xl font-bold mb-6 text-gray-800">تصفح المتاجر المتاحة</h2>
-            <div id="stores-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                <p class="col-span-full text-center text-gray-500 py-10">جاري تحميل المتاجر...</p>
-            </div>
+            <div id="stores-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
         </section>
 
-        <!-- 2. صفحة داخل المتجر: المنتجات -->
         <section id="store-section" class="hidden">
             <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
                 <button onclick="showHome()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold px-4 py-2 rounded-lg">← العودة للمتاجر</button>
                 <h2 id="current-store-name" class="text-2xl font-bold text-blue-800">اسم المتجر</h2>
             </div>
 
-            <!-- شريط البحث داخل المتجر -->
             <div class="mb-6">
                 <input type="text" id="product-search" oninput="renderProducts()" placeholder="🔍 ابحث عن منتج داخل هذا المتجر..." class="w-full p-3 border border-gray-300 rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
             </div>
 
-            <!-- شبكة المنتجات -->
             <div id="products-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 mb-10"></div>
 
-            <!-- خانة طلب منتج غير موجود -->
             <div class="bg-white p-6 rounded-2xl shadow-md border-t-4 border-orange-500 mt-8">
                 <h3 class="text-lg font-bold text-orange-700 mb-2">لم تجد المنتج الذي تبحث عنه؟</h3>
-                <p class="text-sm text-gray-600 mb-4">اكتب اسم المنتج أو وصفه، ويمكنك إرفاق صورة للتوضيح وسنقوم بتوفيره لك.</p>
+                <p class="text-sm text-gray-600 mb-4">اكتب اسم المنتج أو وصفه، ويمكنك إرفاق صورة للتوضيح.</p>
                 <div class="space-y-3">
                     <input type="text" id="missing-name" placeholder="اسم المنتج المطلوب ومواصفاته..." class="w-full p-3 border rounded-lg">
                     <input type="tel" id="missing-phone" placeholder="رقم هاتفك للتواصل" class="w-full p-3 border rounded-lg">
@@ -64,10 +57,8 @@
                 </div>
             </div>
         </section>
-
     </main>
 
-    <!-- نافذة السلة وإتمام الطلب -->
     <div id="cart-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
             <div class="p-4 bg-blue-700 text-white flex justify-between items-center">
@@ -88,217 +79,22 @@
         </div>
     </div>
 
-    <!-- ربط Firebase -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getFirestore, collection, onSnapshot, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-
-        // ⚠️ هام جداً: استبدل هذا الجزء بكود إعدادات Firebase الخاص بك لاحقاً
-        const firebaseConfig = {
-            apiKey: "YOUR_API_KEY",
-            authDomain: "YOUR_AUTH_DOMAIN",
-            projectId: "YOUR_PROJECT_ID",
-            storageBucket: "YOUR_STORAGE_BUCKET",
-            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-            appId: "YOUR_APP_ID"
+    <script>
+        const STORAGE_KEYS = {
+            stores: 'souq_stores_v1',
+            products: 'souq_products_v1',
+            orders: 'souq_orders_v1',
+            missing: 'souq_missing_v1'
         };
 
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-
-        let allStores = [];
-        let allProducts = [];
-        let currentStoreId = null;
-        let cart = [];
-
-        // جلب المتاجر مباشرة
-        onSnapshot(collection(db, "stores"), (snapshot) => {
-            allStores = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            renderStores();
-        });
-
-        // جلب المنتجات مباشرة
-        onSnapshot(collection(db, "products"), (snapshot) => {
-            allProducts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            if (currentStoreId) renderProducts();
-        });
-
-        window.renderStores = () => {
-            const grid = document.getElementById('stores-grid');
-            if (allStores.length === 0) {
-                grid.innerHTML = '<p class="col-span-full text-center text-gray-500">لا توجد متاجر مضافة بعد. أضفها من لوحة التحكم.</p>';
-                return;
+        function readStorage(key, fallback = []) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw ? JSON.parse(raw) : fallback;
+            } catch {
+                return fallback;
             }
-            grid.innerHTML = allStores.map(s => `
-                <div onclick="openStore('${s.id}', '${s.name}')" class="bg-white rounded-2xl shadow hover:shadow-lg transition cursor-pointer overflow-hidden border border-gray-100">
-                    <img src="${s.image || 'https://via.placeholder.com/300x200?text=Store'}" alt="${s.name}" class="w-full h-36 object-cover">
-                    <div class="p-3 text-center">
-                        <h3 class="font-bold text-lg text-gray-800">${s.name}</h3>
-                    </div>
-                </div>
-            `).join('');
-        };
-
-        window.openStore = (id, name) => {
-            currentStoreId = id;
-            document.getElementById('current-store-name').innerText = name;
-            document.getElementById('home-section').classList.add('hidden');
-            document.getElementById('store-section').classList.remove('hidden');
-            document.getElementById('product-search').value = '';
-            renderProducts();
-        };
-
-        window.showHome = () => {
-            currentStoreId = null;
-            document.getElementById('store-section').classList.add('hidden');
-            document.getElementById('home-section').classList.remove('hidden');
-        };
-
-        window.renderProducts = () => {
-            const query = document.getElementById('product-search').value.trim().toLowerCase();
-            const filtered = allProducts.filter(p => p.storeId === currentStoreId && p.name.toLowerCase().includes(query));
-            const grid = document.getElementById('products-grid');
-
-            if (filtered.length === 0) {
-                grid.innerHTML = '<p class="col-span-full text-center text-gray-500 py-6">لا توجد منتجات مطابقة لبحثك.</p>';
-                return;
-            }
-
-            grid.innerHTML = filtered.map(p => {
-                const step = p.unitType === 'carton' ? (parseInt(p.cartonSize) || 1) : 1;
-                return `
-                <div class="bg-white rounded-2xl shadow-md overflow-hidden flex flex-col justify-between border border-gray-100">
-                    <div>
-                        <img src="${p.image || 'https://via.placeholder.com/300x200?text=Product'}" class="w-full h-44 object-cover">
-                        <div class="p-4">
-                            <h3 class="font-bold text-lg mb-1">${p.name}</h3>
-                            <p class="text-green-700 font-extrabold text-lg mb-2">${p.price} دج <span class="text-xs text-gray-500 font-normal">/ للحبة أو الكيس</span></p>
-                            ${p.note ? `<div class="bg-yellow-50 border border-yellow-200 text-yellow-900 text-xs p-2 rounded-lg mb-3 font-semibold">📌 ملاحظة: ${p.note}</div>` : ''}
-                        </div>
-                    </div>
-                    <div class="p-4 pt-0">
-                        <div class="flex items-center justify-between bg-gray-100 rounded-xl p-1 mb-3">
-                            <button onclick="changeQty('${p.id}', -${step}, ${step})" class="bg-white w-10 h-10 rounded-lg font-bold text-xl shadow">-</button>
-                            <input type="number" id="qty-${p.id}" value="${step}" min="${step}" onchange="enforceStep('${p.id}', ${step})" class="w-20 text-center bg-transparent font-bold text-lg focus:outline-none">
-                            <button onclick="changeQty('${p.id}', ${step}, ${step})" class="bg-white w-10 h-10 rounded-lg font-bold text-xl shadow">+</button>
-                        </div>
-                        <button onclick="addToCart('${p.id}')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-xl transition">إضافة إلى السلة</button>
-                    </div>
-                </div>
-                `;
-            }).join('');
-        };
-
-        // التقريب الذكي للكرتون (مثلاً: 8 تصبح 5، 19 تصبح 15)
-        window.enforceStep = (id, step) => {
-            const input = document.getElementById(`qty-${id}`);
-            let val = parseInt(input.value) || step;
-            if (step > 1) {
-                if (val < step) val = step;
-                else val = Math.floor(val / step) * step;
-            } else {
-                if (val < 1) val = 1;
-            }
-            input.value = val;
-        };
-
-        window.changeQty = (id, delta, step) => {
-            const input = document.getElementById(`qty-${id}`);
-            let val = (parseInt(input.value) || step) + delta;
-            if (val < step) val = step;
-            input.value = val;
-            enforceStep(id, step);
-        };
-
-        window.addToCart = (id) => {
-            const prod = allProducts.find(p => p.id === id);
-            const qty = parseInt(document.getElementById(`qty-${id}`).value);
-            const existing = cart.find(item => item.id === id);
-            if (existing) existing.qty += qty;
-            else cart.push({ id: prod.id, name: prod.name, price: parseFloat(prod.price), qty });
-            updateCartCount();
-            alert(`تمت إضافة (${qty}) من "${prod.name}" إلى السلة!`);
-        };
-
-        function updateCartCount() {
-            document.getElementById('cart-count').innerText = cart.length;
         }
 
-        window.openCart = () => {
-            const container = document.getElementById('cart-items');
-            if (cart.length === 0) {
-                container.innerHTML = '<p class="text-center text-gray-500 py-8">السلة فارغة حالياً.</p>';
-                document.getElementById('cart-total').innerText = '0 دج';
-            } else {
-                let total = 0;
-                container.innerHTML = cart.map((item, idx) => {
-                    const sub = item.price * item.qty;
-                    total += sub;
-                    return `
-                    <div class="flex justify-between items-center bg-gray-50 p-3 rounded-xl border">
-                        <div>
-                            <p class="font-bold">${item.name}</p>
-                            <p class="text-sm text-gray-600">${item.qty} × ${item.price} دج = <b>${sub} دج</b></p>
-                        </div>
-                        <button onclick="removeFromCart(${idx})" class="text-red-500 font-bold px-2">حذف</button>
-                    </div>`;
-                }).join('');
-                document.getElementById('cart-total').innerText = `${total} دج`;
-            }
-            document.getElementById('cart-modal').classList.remove('hidden');
-        };
-
-        window.removeFromCart = (idx) => {
-            cart.splice(idx, 1);
-            updateCartCount();
-            openCart();
-        };
-
-        window.closeCart = () => document.getElementById('cart-modal').classList.add('hidden');
-
-        window.submitOrder = async () => {
-            if (cart.length === 0) return alert("السلة فارغة!");
-            const name = document.getElementById('cust-name').value.trim();
-            const phone = document.getElementById('cust-phone').value.trim();
-            const location = document.getElementById('cust-location').value.trim();
-            if (!name || !phone || !location) return alert("يرجى ملء الاسم، رقم الهاتف، والموقع!");
-
-            const total = cart.reduce((s, i) => s + (i.price * i.qty), 0);
-            await addDoc(collection(db, "orders"), {
-                customerName: name, phone, location, items: cart, total, status: "جديد", createdAt: serverTimestamp()
-            });
-
-            alert("تم إرسال طلبيتك بنجاح! سنتواصل معك قريباً.");
-            cart = [];
-            updateCartCount();
-            closeCart();
-        };
-
-        window.submitMissingRequest = async () => {
-            const name = document.getElementById('missing-name').value.trim();
-            const phone = document.getElementById('missing-phone').value.trim();
-            const fileInput = document.getElementById('missing-image');
-            if (!name || !phone) return alert("يرجى كتابة اسم المنتج ورقم هاتفك.");
-
-            let imageBase64 = "";
-            if (fileInput.files.length > 0) {
-                const file = fileInput.files[0];
-                imageBase64 = await new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
-                    reader.readAsDataURL(file);
-                });
-            }
-
-            await addDoc(collection(db, "missing_requests"), {
-                productName: name, phone, image: imageBase64, createdAt: serverTimestamp()
-            });
-
-            alert("تم إرسال طلبك لتوفير المنتج بنجاح!");
-            document.getElementById('missing-name').value = '';
-            document.getElementById('missing-phone').value = '';
-            fileInput.value = '';
-        };
-    </script>
-</body>
-</html>
+        function writeStorage(key, value) {
+            localStorage.setItem(key, JSON
